@@ -1,5 +1,5 @@
 /* Service Worker - Pedidos Me Mata Limón PWA */
-const CACHE = 'pedidos-mml-v2';
+const CACHE = 'pedidos-mml-v3';
 const PRECACHE = [
   './',
   './index.html',
