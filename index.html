@@ -8,7 +8,7 @@
   <meta property="og:title" content="Catálogo a Pedido - Me Mata Limón">
   <meta property="og:description" content="Productos a pedido. Seña del 50%. Te avisamos por WhatsApp apenas lleguen.">
   <meta property="og:url" content="https://pedidos.mematalimon.com.ar/">
-  <meta property="og:image" content="https://mematalimon.com.ar/IMG/logo_principal.jpg">
+  <meta property="og:image" content="https://pedidos.mematalimon.com.ar/logo_principal.jpg">
   <meta property="og:type" content="website">
   <meta property="og:locale" content="es_AR">
   <link rel="icon" href="icono.png" type="image/png">
@@ -170,6 +170,15 @@
     let categoriaActual = 'TODAS';
     const PRODUCTOS_POR_PAGINA = 12;
     const STOCK_PEDIDO_MAX = -100; // inventario <= -100 = catálogo a pedido
+    // Imagen de reemplazo si falta la foto (embebida: no depende de ningún servicio externo)
+    const FOTO_FALLBACK = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="300" height="200"><rect width="100%" height="100%" fill="#f1ecf8"/><text x="50%" y="50%" font-family="sans-serif" font-size="16" fill="#8a77b0" text-anchor="middle">Foto no disponible</text></svg>');
+
+    // Escapa texto que viene de articulos.json antes de meterlo en el HTML (un nombre con comillas o apóstrofe rompía la tarjeta)
+    function esc(v) {
+      return String(v == null ? '' : v)
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    }
 
     function getCacheBuster() {
       return '?t=' + new Date().getTime();
@@ -303,6 +312,7 @@
           });
 
         productosDisponibles.sort(compararPorCategoriaYNombre);
+        window.productosDisponibles = productosDisponibles;
 
         // Textos de llegada / cierre (si hay varias categorías abiertas, se combinan)
         const llegadas = [];
@@ -336,6 +346,9 @@
         } else {
           cierreEl.style.display = 'none';
         }
+
+        // Datos para Limón (mascota): llegada estimada y cierre más próximo
+        window.__pedidosInfo = { llegada: fechaLlegadaActual, cierre: cierres.length ? cierres[0].getTime() : null };
 
         document.getElementById('banner-activo').style.display = 'block';
         document.getElementById('search-container').style.display = 'flex';
@@ -385,12 +398,14 @@
         return;
       }
       cont.style.display = 'flex';
-      let html = '<button type="button" class="chip-cat activa" data-cat="TODAS" onclick="seleccionarCategoria(\'TODAS\')">Todas</button>';
+      let html = '<button type="button" class="chip-cat activa" data-cat="TODAS">Todas</button>';
       cats.forEach(function (c) {
-        const safe = c.replace(/'/g, "\\'");
-        html += '<button type="button" class="chip-cat" data-cat="' + c.replace(/"/g, '&quot;') + '" onclick="seleccionarCategoria(\'' + safe + '\')">' + c + '</button>';
+        html += '<button type="button" class="chip-cat" data-cat="' + esc(c) + '">' + esc(c) + '</button>';
       });
       cont.innerHTML = html;
+      cont.querySelectorAll('.chip-cat').forEach(function (btn) {
+        btn.addEventListener('click', function () { seleccionarCategoria(btn.getAttribute('data-cat')); });
+      });
     }
 
     function seleccionarCategoria(cat) {
@@ -422,19 +437,19 @@
       const sena = Math.round(prod.precio * 0.5);
       const card = document.createElement('div');
       card.className = 'product-card';
-      const fotoSafe = (prod.foto || '').replace(/'/g, "\'");
       card.innerHTML = `
-        <div class="product-img-wrap" onclick="abrirLightbox('${fotoSafe}', '${(prod.nombre || '').replace(/'/g, "\'")}')">
-          <img src="${prod.foto}" alt="${prod.nombre}" class="product-img" loading="lazy"
-               onerror="this.src='https://via.placeholder.com/300x200?text=Foto+Producto'">
+        <div class="product-img-wrap" data-foto="${esc(prod.foto)}" data-nombre="${esc(prod.nombre)}"
+             onclick="abrirLightbox(this.dataset.foto, this.dataset.nombre)">
+          <img src="${esc(prod.foto)}" alt="${esc(prod.nombre)}" class="product-img" loading="lazy"
+               onerror="this.onerror=null;this.src=FOTO_FALLBACK">
         </div>
         <div class="product-info">
-          <h3>${prod.nombre}</h3>
-          <p class="desc">${prod.descripcion || ''}</p>
+          <h3>${esc(prod.nombre)}</h3>
+          <p class="desc">${esc(prod.descripcion || '')}</p>
           <p class="price">Precio: $${Number(prod.precio).toLocaleString('es-AR')}</p>
           <p class="sena">Seña 50%: $${sena.toLocaleString('es-AR')}</p>
           <span class="footnote">Foto ilustrativa — Cualquier duda consultanos</span>
-          <button class="btn btn-reserve" onclick="agregarAlCarrito('${prod.id}')">
+          <button class="btn btn-reserve" onclick="agregarAlCarrito('${esc(prod.id)}')">
             Agregar al Carrito
           </button>
         </div>
@@ -475,7 +490,7 @@
           ultimaCategoria = cat;
           const header = document.createElement('div');
           header.className = 'categoria-header';
-          header.innerHTML = '<h3>' + cat + '</h3>';
+          header.innerHTML = '<h3>' + esc(cat) + '</h3>';
           container.appendChild(header);
         }
         container.appendChild(crearTarjetaProducto(prod));
@@ -504,6 +519,46 @@
     function filtrarProductos() {
       aplicarFiltros();
     }
+
+    function verProductoPedidos(idProducto) {
+      if (idProducto == null || idProducto === '') return false;
+      const id = String(idProducto);
+
+      // Mostrar todos para poder encontrarlo
+      categoriaActual = 'TODAS';
+      const input = document.getElementById('input-search');
+      if (input) input.value = '';
+      document.querySelectorAll('.chip-cat').forEach(function (btn) {
+        btn.classList.toggle('activa', btn.getAttribute('data-cat') === 'TODAS');
+      });
+      aplicarFiltros();
+
+      const lista = productosFiltradosActuales.length ? productosFiltradosActuales : productosDisponibles;
+      const idx = lista.findIndex(function (p) { return String(p.id) === id; });
+      if (idx < 0) {
+        console.warn('Producto no visible en catálogo a pedido:', id);
+        return false;
+      }
+
+      paginaActual = Math.floor(idx / PRODUCTOS_POR_PAGINA) + 1;
+      renderizarPagina();
+
+      setTimeout(function () {
+        const btn = document.querySelector('#catalogo-grid .product-card button[onclick*="\'' + id + '\'"]');
+        const card = btn ? btn.closest('.product-card') : null;
+        if (!card) return;
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        try {
+          card.animate([
+            { boxShadow: '0 0 0 0 #ffe14a' },
+            { boxShadow: '0 0 0 10px #ffe14a88' },
+            { boxShadow: '0 0 0 0 #ffe14a00' }
+          ], { duration: 1400, iterations: 2 });
+        } catch (e) {}
+      }, 80);
+      return true;
+    }
+    window.verProductoPedidos = verProductoPedidos;
 
     function agregarAlCarrito(idProducto) {
       const prod = productosDisponibles.find(function (p) { return p.id === idProducto; });
@@ -560,13 +615,13 @@
           itemEl.className = 'cart-item-row';
           itemEl.innerHTML = `
             <div class="cart-item-details">
-              <strong>${item.nombre}</strong>
+              <strong>${esc(item.nombre)}</strong>
               <small>$${Number(item.precio).toLocaleString('es-AR')} c/u</small>
             </div>
             <div class="cart-item-controls">
-              <button class="btn-qty" onclick="cambiarCantidad('${item.id}', -1)">−</button>
+              <button class="btn-qty" onclick="cambiarCantidad('${esc(item.id)}', -1)">−</button>
               <span>${item.cantidad}</span>
-              <button class="btn-qty" onclick="cambiarCantidad('${item.id}', 1)">+</button>
+              <button class="btn-qty" onclick="cambiarCantidad('${esc(item.id)}', 1)">+</button>
             </div>
           `;
           listContainer.appendChild(itemEl);
@@ -675,6 +730,8 @@
       const filtro = document.getElementById('filtro-categorias');
       if (filtro) filtro.style.display = 'none';
       document.getElementById('vista-deshabilitada').style.display = 'block';
+      window.productosDisponibles = [];
+      window.__pedidosInfo = null;
       document.body.classList.remove('con-busqueda');
       evaluarProximaFecha();
     }
@@ -776,5 +833,6 @@
     });
   }
 </script>
+<script src="mascota-pedidos.js" defer></script>
 </body>
 </html>

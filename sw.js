@@ -1,9 +1,10 @@
 /* Service Worker - Pedidos Me Mata Limón PWA */
-const CACHE = 'pedidos-mml-v1';
+const CACHE = 'pedidos-mml-v2';
 const PRECACHE = [
   './',
   './index.html',
   './style.css',
+  './mascota-pedidos.js',
   './config.json',
   './manifest.webmanifest',
   './logo_principal.jpg',
